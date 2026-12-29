@@ -1,67 +1,29 @@
-
 name: Build NOYON AI BOT APK
-
 on:
-  workflow_dispatch:
   push:
+    branches: [ main ]
+  workflow_dispatch:
 
 jobs:
   build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Get source
-        uses: actions/checkout@v4
-
-      - name: Setup Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - run: unzip -o NOYON_AI_BOT_ANDROID_SOURCE.zip
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v3
         with:
-          accept-android-sdk-licenses: true
-          log-accepted-android-sdk-licenses: false
-
-      - name: Install Android SDK
-        run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
-
-      - name: Extract project ZIP
-        run: |
-          mkdir -p extracted
-          ZIP=$(find . -maxdepth 3 -type f -iname '*.zip' ! -path './.git/*' | head -n 1)
-          if [ -n "$ZIP" ]; then
-            unzip -q "$ZIP" -d extracted
-          else
-            echo "No project ZIP found"
-            exit 1
-          fi
-
-      - name: Find project
-        id: project
-        run: |
-          FILE=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-          if [ -z "$FILE" ]; then
-            echo "Gradle project not found"
-            exit 1
-          fi
-          PROJECT=$(dirname "$FILE")
-          echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
-          echo "Project found: $PROJECT"
-
-      - name: Build Android APK
-        working-directory: ${{ steps.project.outputs.path }}
-        run: |
-          chmod +x gradlew
-          ./gradlew assembleDebug --no-daemon
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+          packages: platform-tools
+      - run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - uses: gradle/actions/setup-gradle@v4
         with:
-          name: NOYON-AI-BOT-APK
-          path: '**/build/outputs/apk/debug/*.apk'
-          if-no-files-found: error
+          gradle-version: '8.7'
+      - run: gradle assembleDebug
+        working-directory: NOYON_AI_BOT_ANDROID
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NOYON-AI-BOT-debug-apk
+          path: NOYON_AI_BOT_ANDROID/app/build/outputs/apk/debug/app-debug.apk
