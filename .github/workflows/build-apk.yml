@@ -21,37 +21,43 @@ jobs:
 
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
       - name: Install Android SDK
-        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+        run: |
+          yes | sdkmanager --licenses || true
+          sdkmanager "platforms;android-35" "build-tools;35.0.0"
 
       - name: Extract project ZIP
         run: |
-          mkdir extracted
-          ZIP=$(find . -maxdepth 1 -iname '*.zip' | head -n 1)
-          test -n "$ZIP"
-          unzip -q "$ZIP" -d extracted
+          mkdir -p extracted
+          ZIP=$(find . -maxdepth 3 -type f -iname '*.zip' ! -path './.git/*' | head -n 1)
+          if [ -n "$ZIP" ]; then
+            unzip -q "$ZIP" -d extracted
+          else
+            echo "No project ZIP found"
+            exit 1
+          fi
 
       - name: Find project
+        id: project
         run: |
           FILE=$(find extracted -type f \( -name settings.gradle -o -name settings.gradle.kts \) | head -n 1)
-          test -n "$FILE"
-          echo "PROJECT_DIR=$(dirname "$FILE")" >> "$GITHUB_ENV"
-
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.7'
+          if [ -z "$FILE" ]; then
+            echo "Gradle project not found"
+            exit 1
+          fi
+          PROJECT=$(dirname "$FILE")
+          echo "path=$PROJECT" >> "$GITHUB_OUTPUT"
+          echo "Project found: $PROJECT"
 
       - name: Build Android APK
+        working-directory: ${{ steps.project.outputs.path }}
         run: |
-          cd "$PROJECT_DIR"
-          if [ -f gradlew ]; then
-            chmod +x gradlew
-            ./gradlew assembleDebug
-          else
-            gradle assembleDebug
-          fi
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
